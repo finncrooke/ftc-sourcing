@@ -228,3 +228,8 @@ body.embed { font-size: 14px; }
 .tile-in .money .cur { padding: 0 6px; }
 .form .f label.switch { flex: none; }
 .tile-in .money select { max-width: 42%; font-size: 11px; }
+
+/* seller name tooltip on offer badges */
+a.badge { text-decoration: none; position: relative; cursor: pointer; }
+a.badge[data-tip]:hover::after { content: attr(data-tip); position: absolute; left: 0; bottom: calc(100% + 6px); background: #1b1d23; color: #fff; font-size: 12px; font-weight: 500; padding: 5px 8px; border-radius: 6px; white-space: nowrap; z-index: 30; box-shadow: 0 2px 8px rgba(0,0,0,.25); pointer-events: none; }
+.tile-v .sub { font-size: 12px; opacity: .8; }

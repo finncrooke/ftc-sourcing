@@ -169,7 +169,10 @@ export async function getOffers(asin) {
       feedbackPct: o.SellerFeedbackRating?.SellerPositiveFeedbackRating ?? null,
       feedbackCount: o.SellerFeedbackRating?.FeedbackCount ?? null,
     };
-  }).sort((a, b) => a.price - b.price);
+  }).sort((a, b) => a.price - b.price || (b.buyBox - a.buyBox));
+  // Amazon sometimes returns the same seller twice at one price; keep one (the Buy Box copy if present)
+  const seen = new Set();
+  const deduped = offers.filter((o) => { const k = o.sellerId + '|' + o.price + '|' + o.type; if (seen.has(k)) return false; seen.add(k); return true; });
   const s = p.Summary || {};
   const bb = (s.BuyBoxPrices || []).find((b) => (b.condition || '').toLowerCase() === 'new') || s.BuyBoxPrices?.[0];
   const counts = { AMZ: 0, FBA: 0, FBM: 0 };
@@ -177,9 +180,9 @@ export async function getOffers(asin) {
     if ((n.condition || '').toLowerCase() !== 'new') continue;
     if (n.fulfillmentChannel === 'Amazon') counts.FBA += n.OfferCount; else counts.FBM += n.OfferCount;
   }
-  if (offers.some((o) => o.type === 'AMZ')) { counts.AMZ = 1; counts.FBA = Math.max(0, counts.FBA - 1); }
+  if (deduped.some((o) => o.type === 'AMZ')) { counts.AMZ = 1; counts.FBA = Math.max(0, counts.FBA - 1); }
   return {
-    offers,
+    offers: deduped,
     total: s.TotalOfferCount ?? offers.length,
     counts,
     buyBoxPrice: bb ? Math.round(((bb.LandedPrice?.Amount) ?? (bb.ListingPrice?.Amount || 0)) * 100) / 100 : null,

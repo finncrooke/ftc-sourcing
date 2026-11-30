@@ -35,6 +35,8 @@ export async function buildProduct(asin) {
   const o = offers.ok ? offers.value : { offers: [], total: 0, counts: { AMZ: 0, FBA: 0, FBM: 0 }, buyBoxPrice: null };
   const refPrice = o.buyBoxPrice || o.offers[0]?.price || o.listPrice || 10;
   const prices = [refPrice, ...o.offers.map((x) => x.price)];
+  // probe just above the £20 Low-Price FBA threshold so the app can tell if the low-price rate applies
+  if (prices.some((x) => x <= 20)) prices.splice(1, 0, 20.01);
   const fees = await settle(getFees(asin, prices));
   return {
     ...cat.value,

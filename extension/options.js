@@ -4,6 +4,6 @@
   u.value = siteUrl || FTC_DEFAULT_URL;
   document.getElementById('s').onclick = async () => {
     await chrome.storage.sync.set({ siteUrl: u.value.trim() });
-    document.getElementById('ok').textContent = 'Saved — close and reopen the side panel.';
+    document.getElementById('ok').textContent = 'Saved — reload the Amazon page.';
   };
 })();

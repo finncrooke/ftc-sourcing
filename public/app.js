@@ -46,11 +46,13 @@ const ICON = {
 
 // ---------------- settings ----------------
 const DEFAULTS = {
-  key: '', minRoi: 17, minProfit: 3, vatOnFees: true, prep: 0, inbound: 0, fbmShip: 3.5,
-  storageOff: 0.78, storagePeak: 1.2, ipBrands: '', costVat: 'inc', defaultMode: 'FBA',
+  key: '', minRoi: 20, minProfit: 3, vatOnFees: true, dst: 2, prep: 0, inbound: 0, fbmShip: 3.5,
+  storageOff: 0.78, storagePeak: 1.2, ipBrands: '', costVat: 'inc', defaultMode: 'FBA', v: 2,
 };
-let S = { ...DEFAULTS, ...LS.get('ftc_settings', {}) };
+const SAVED = LS.get('ftc_settings', {});
+let S = { ...DEFAULTS, ...SAVED };
 const saveSettings = () => LS.set('ftc_settings', S);
+if (Object.keys(SAVED).length && (SAVED.v || 1) < 2) { if (S.minRoi === 17) S.minRoi = 20; S.dst = 2; S.v = 2; saveSettings(); }
 
 const params = new URLSearchParams(location.search);
 const EMBED = params.get('embed') === '1';
@@ -67,6 +69,8 @@ async function api(path) {
 
 // ---------------- history / caches ----------------
 const memCache = new Map();
+let SELLERS = { A3P5ROKL5A1OLE: 'Amazon', ...LS.get('ftc_sellers', {}) };
+const PAGE = {}; // asin -> data read from the Amazon listing page by the extension
 function getHistory() { return LS.get('ftc_history', []); }
 function saveHistory(p) {
   memCache.set(p.asin, p);
@@ -88,6 +92,24 @@ const CAT_FACTOR = {
   automotive: .5, musical_instruments: .3, lighting: .35, pc: .6, wireless: .6, jewelry: .25, watch: .25,
   luggage: .3, software: .2, dvd: .4, music: .4, large_appliances: .15, biss: .4, garden: .8, outdoors: .8,
 };
+// Approx. number of ranked products per UK category (calibrated against SellerAmp's BSR Top %)
+const CAT_SIZE = { grocery: 2.1e6, pc: 5.27e6, beauty: 5.19e6, kitchen: 60e6 };
+function topPct(bsr, group) {
+  const n = CAT_SIZE[(group || '').replace('_display_on_website', '')];
+  return bsr && n ? (bsr / n) * 100 : null;
+}
+function parseBought(str) {
+  const m = String(str || '').match(/([\d.,]+)\s*(K)?\s*\+/i);
+  if (!m) return null;
+  const v = parseFloat(m[1].replace(/,/g, ''));
+  return { n: m[2] ? v * 1000 : v, label: (m[2] ? m[1] + 'k' : m[1]) + '+/mo' };
+}
+function salesInfo(p) {
+  const b = parseBought(p.bought || PAGE[p.asin]?.bought);
+  if (b) return { n: b.n, label: b.label, src: 'amazon' };
+  const e = estSales(p.bsr, p.categoryGroup);
+  return { n: e, label: salesBucket(e), src: 'bsr' };
+}
 function estSales(bsr, group) {
   if (!bsr) return null;
   const key = (group || '').replace('_display_on_website', '');
@@ -145,7 +167,15 @@ function feesFor(price, mode) {
   if (!m) return null;
   const fba = mode === 'FBA' ? m.fba : 0;
   const other = mode === 'FBA' ? m.other : (m.referral + m.fba > 0 ? m.other * m.referral / (m.referral + m.fba) : 0);
-  return { referral: m.referral, fba, closing: m.closing, other, fees: m.referral + fba + m.closing + other, tax: m.tax, exact: m.exact };
+  const base = m.referral + fba + m.closing + other;
+  const dst = base * (+S.dst || 0) / 100;
+  return { referral: m.referral, fba, closing: m.closing, other, dst, fees: base + dst, tax: m.tax, exact: m.exact };
+}
+function lowPriceFba(sale) {
+  if (!(sale > 0 && sale <= 20)) return false;
+  const a = feeModel(sale);
+  const hi = [...feeCache.values()].filter((x) => x.price > 20).sort((x, y) => x.price - y.price)[0];
+  return !!(a && hi && a.fba < hi.fba - 0.005);
 }
 function costInc() {
   const v = parseFloat(I.cost) || 0;
@@ -236,7 +266,7 @@ function buildAlerts(r) {
   else A.push({ l: 'Meltable', v: 'No', c: 'g' });
   // Low price FBA
   const sale = r?.sale ?? 0;
-  A.push({ l: 'Low-Price FBA', v: sale > 0 && sale <= 20 ? 'Yes (≤ £20 rate)' : 'No', c: 'g' });
+  A.push({ l: 'Low Price Fee', v: lowPriceFba(sale) ? 'Low Price FBA Fee in effect' : 'No', c: 'g' });
   // Variations
   if (p.variations) A.push({ l: 'Variations', v: p.variations.children ? `Yes (${p.variations.children} variations)` : 'Yes (child of parent)', c: 'a' });
   else A.push({ l: 'Variations', v: 'No', c: 'g' });
@@ -338,6 +368,7 @@ async function viewProduct(asin, refresh) {
 function showProduct(p) {
   currentView = 'product';
   P = p;
+  if (PAGE[p.asin]?.bought) p.bought = PAGE[p.asin].bought;
   feeCache = new Map((p.fees || []).map((f) => [Number(f.price).toFixed(2), f]));
   const mem = costMem()[p.asin] || {};
   const o = p.offers || { offers: [] };
@@ -506,6 +537,7 @@ function bindProduct() {
   $('#prime-only').addEventListener('change', (e) => { offersPrimeOnly = e.target.checked; update(); });
   $('#btn-copy2').addEventListener('click', copyRow);
   $('#offers-body').addEventListener('click', (e) => {
+    if (e.target.closest('a')) return;
     const tr = e.target.closest('tr[data-price]'); if (!tr) return;
     I.sale = parseFloat(tr.dataset.price); syncInputs(); update(); scheduleExactFees(); toast('Sale price set to ' + money(I.sale));
   });
@@ -547,9 +579,11 @@ function update() {
     <td class="v-${x.c}">${esc(x.v)}${x.link ? ` · <a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.linkText || 'Open')}</a>` : ''}${x.note ? `<span class="small">${esc(x.note)}</span>` : ''}</td></tr>`).join('');
 
   // BSR / sales
-  const est = estSales(p.bsr, p.categoryGroup);
-  setTile('t-bsr', p.bsr ? short(p.bsr) : '—', !p.bsr ? 'grey' : est >= 100 ? 'green' : est >= 20 ? 'amber' : 'red');
-  setTile('t-sales', salesBucket(est), 'blue');
+  const si = salesInfo(p);
+  const est = si.n;
+  const tp = topPct(p.bsr, p.categoryGroup);
+  setTile('t-bsr', p.bsr ? short(p.bsr) + (tp != null ? ` <span class="sub">(${tp < 1 ? tp.toFixed(2) : tp.toFixed(1)}%)</span>` : '') : '—', !p.bsr ? 'grey' : est >= 100 ? 'green' : est >= 20 ? 'amber' : 'red');
+  setTile('t-sales', si.label, 'blue');
 
   // money tiles
   setTile('t-max', r ? money(r.maxCost) : '—', !r ? 'grey' : !hasCost ? 'blue' : costInc() <= r.maxCost ? 'green' : 'red');
@@ -566,7 +600,7 @@ function update() {
     const ok = rr && hasCost;
     const c = !ok ? '' : rr.profit >= S.minProfit && rr.roi >= S.minRoi ? 'pos' : rr.profit < 0 ? 'neg' : '';
     return `<tr data-price="${x.price}" class="${x.buyBox ? 'bb' : ''}"><td>${i + 1}</td>
-      <td><span class="badge ${x.type}">${x.type}</span>${x.buyBox ? '<span class="bbstar" title="Buy Box">★</span>' : ''}</td>
+      <td><a class="badge ${x.type}" data-tip="${esc(SELLERS[x.sellerId] || 'Seller ' + x.sellerId)}" href="https://www.amazon.co.uk/sp?seller=${x.sellerId}" target="_blank" rel="noopener">${x.type}</a>${x.buyBox ? '<span class="bbstar" title="Buy Box">★</span>' : ''}</td>
       <td>${money(x.price).replace('£ ', '£')}</td>
       <td class="${c}">${ok ? money(rr.profit).replace('£ ', '£') : '—'}</td>
       <td class="${c}">${ok ? Math.round(rr.roi) + '%' : '—'}</td></tr>`;
@@ -580,9 +614,12 @@ function update() {
   const days = yours ? I.qty / (yours / 30) : null;
   const d = p.dims;
   $('#ranks-rows').innerHTML = [
-    ['Sales Rank', p.bsr ? `#${num(p.bsr)} in ${esc(p.category || '—')}` : '—'],
+    ['BSR (Top %)', p.bsr ? `#${num(p.bsr)}${tp != null ? ` (${tp.toFixed(2)}%)` : ''} in ${esc(p.category || '—')}` : '—'],
+    ['Buy Box', o.buyBoxPrice ? money(o.buyBoxPrice) + (amzBB ? ' <span class="badge AMZ" style="font-size:11px">Amazon</span>' : '') : '—'],
+    ['Lowest FBA (Sellers)', (() => { const f = o.offers.filter((x) => x.type === 'FBA'); return f.length ? `${money(f[0].price)} (${f.length})` : '—'; })()],
+    ['Lowest FBM', (() => { const f = o.offers.filter((x) => x.type === 'FBM'); return f.length ? `${money(f[0].price)} (${f.length})` : '—'; })()],
     p.subCategory ? ['Sub-category', `#${num(p.subCategory.rank)} in ${esc(p.subCategory.title)}`] : null,
-    ['Est. Sales (all sellers)', est != null ? `~${num(Math.round(est))}/mo <span class="sub" style="color:var(--ink-3);font-size:12px">rough</span>` : 'Not enough data'],
+    ['Estimated Sales', si.src === 'amazon' ? `${si.label} <span style="color:var(--ink-3);font-size:12px">Amazon “bought in past month”</span>` : est != null ? `~${num(Math.round(est))}/mo <span style="color:var(--ink-3);font-size:12px">from BSR</span>` : 'Not enough data'],
     ['Est. Sales (you)', yours != null ? `~${num(Math.round(yours))}/mo` : 'Not enough data'],
     ['Est. Time to Sale', days != null ? (days < 1 ? '< 1 day' : `~${Math.round(days)} day${Math.round(days) === 1 ? '' : 's'}`) + ` (qty ${I.qty})` : 'Not enough data'],
     ['Package', d?.l ? `${d.l.toFixed(1)} × ${d.w.toFixed(1)} × ${d.h.toFixed(1)} cm${d.kg ? ' · ' + d.kg.toFixed(2) + ' kg' : ''}` : '—'],
@@ -603,7 +640,8 @@ function update() {
         <div><span>Referral fee</span><span>${money(r.referral)}</span></div>
         ${I.mode === 'FBA' ? `<div><span>FBA fulfilment</span><span>${money(r.fba)}</span></div>` : ''}
         ${r.closing ? `<div><span>Closing fee</span><span>${money(r.closing)}</span></div>` : ''}
-        ${r.other ? `<div><span>Other (DST etc.)</span><span>${money(r.other)}</span></div>` : ''}
+        ${r.other ? `<div><span>Other</span><span>${money(r.other)}</span></div>` : ''}
+        ${r.dst ? `<div><span>Digital Services Fee</span><span>${money(r.dst)}</span></div>` : ''}
         ${r.storage ? `<div><span>Storage (${I.storage} mo)</span><span>${money(r.storage)}</span></div>` : ''}
       </div>
       <div class="row"><span class="l">VAT on Fees</span><span class="r">${money(r.vat)}</span></div>
@@ -645,6 +683,7 @@ function viewSettings() {
       ${f('minProfit', 'Minimum profit £', '')}
       <div class="f"><label for="s-vatOnFees">Add 20% VAT on fees<small>Keep on while you're not VAT registered</small></label>
         <label class="switch"><input type="checkbox" id="s-vatOnFees" ${S.vatOnFees ? 'checked' : ''}><span></span></label></div>
+      ${f('dst', 'Digital Services Fee %', 'Amazon UK charges 2% on selling + FBA fees')}
       ${f('prep', 'Prep fee per unit £', 'e.g. your prep centre charge')}
       ${f('inbound', 'Inbound shipping per unit £', 'Shipping to Amazon')}
       ${f('fbmShip', 'FBM shipping per unit £', 'Only used in FBM mode')}
@@ -768,6 +807,12 @@ $('#btn-copy-row').addEventListener('click', copyRow);
 window.addEventListener('message', (e) => {
   if (!String(e.origin).startsWith('chrome-extension://')) return;
   const d = e.data || {};
+  if (d.type === 'ftc-page' && d.asin) {
+    if (d.sellers) { Object.assign(SELLERS, d.sellers); LS.set('ftc_sellers', SELLERS); }
+    PAGE[d.asin] = { bought: d.bought || null };
+    if (P && P.asin === d.asin && currentView === 'product') { if (d.bought) { P.bought = d.bought; saveHistory(P); } update(); }
+    return;
+  }
   if (d.type === 'ftc-lookup' && d.q) {
     const q = String(d.q).trim();
     if (P && P.asin === q.toUpperCase() && currentView === 'product') return;
@@ -776,6 +821,7 @@ window.addEventListener('message', (e) => {
 });
 
 const startQ = params.get('q');
-if (startQ) location.hash = '#/q/' + encodeURIComponent(startQ);
+if (startQ) location.hash = /^B0[A-Z0-9]{8}$/i.test(startQ) ? '#/p/' + startQ.toUpperCase() : '#/q/' + encodeURIComponent(startQ);
 else route();
+if (EMBED && window.parent !== window) window.parent.postMessage({ type: 'ftc-ready' }, '*');
 })();

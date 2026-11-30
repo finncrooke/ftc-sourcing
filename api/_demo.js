@@ -2,7 +2,7 @@
 const r2 = (n) => Math.round(n * 100) / 100;
 
 export function demoFee(price) {
-  return { price, referral: r2(price * 0.1334), fba: 3.583, closing: 0, other: 0, tax: 0 };
+  return { price, referral: r2(price * 0.13), fba: 3.44, closing: 0, other: 0, tax: 0 };
 }
 
 export function demoProduct() {
