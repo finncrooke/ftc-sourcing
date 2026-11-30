@@ -1,0 +1,6 @@
+{
+  "name": "ftc-sourcing",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "22.x" }
+}

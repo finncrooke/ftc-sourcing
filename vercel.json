@@ -1,0 +1,6 @@
+{
+  "regions": ["lhr1"],
+  "headers": [
+    { "source": "/(.*)", "headers": [ { "key": "Content-Security-Policy", "value": "frame-ancestors 'self' chrome-extension:" } ] }
+  ]
+}
