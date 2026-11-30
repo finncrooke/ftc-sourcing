@@ -6,6 +6,7 @@
   const ASIN_RE = /\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})(?:[/?#]|$)/i;
 
   let host, frame, tabBtn, currentAsin = null, open = true, ready = false, queue = [];
+  let siteBase = FTC_DEFAULT_URL;
   const sentPage = new Set();
 
   function listingAsin() {
@@ -18,7 +19,7 @@
 
   function post(msg) {
     if (!ready || !frame) { queue.push(msg); return; }
-    frame.contentWindow.postMessage(msg, new URL(frame.src).origin);
+    frame.contentWindow.postMessage(msg, new URL(siteBase).origin);
   }
 
   function applyOpen() {
@@ -40,7 +41,8 @@
     const wrap = document.createElement('div');
     Object.assign(wrap.style, { position: 'absolute', inset: '0', background: '#0e0f12', boxShadow: '4px 0 18px rgba(0,0,0,.18)' });
     frame = document.createElement('iframe');
-    frame.src = chrome.runtime.getURL('frame.html') + '?asin=' + asin;
+    // load the FTC site straight into the panel (no extension page in between)
+    frame.src = siteBase + '/?embed=1&q=' + encodeURIComponent(asin);
     frame.allow = 'clipboard-write';
     Object.assign(frame.style, { border: '0', width: '100%', height: '100%', display: 'block' });
     tabBtn = document.createElement('button');
@@ -90,14 +92,15 @@
 
   window.addEventListener('message', (e) => {
     if (!frame || e.source !== frame.contentWindow) return;
-    if (e.data?.type === 'ftc-frame-ready') { ready = true; queue.splice(0).forEach(post); }
+    if (e.data?.type === 'ftc-ready') { ready = true; queue.splice(0).forEach(post); }
   });
   chrome.runtime.onMessage.addListener((m) => {
     if (m?.type === 'ftc-toggle' && host) { open = !open; chrome.storage.local.set({ ftcOpen: open }); applyOpen(); }
   });
 
-  chrome.storage.local.get('ftcOpen').then((v) => {
+  Promise.all([chrome.storage.local.get('ftcOpen'), chrome.storage.sync.get('siteUrl')]).then(([v, u]) => {
     open = v.ftcOpen !== false;
+    siteBase = (u.siteUrl || FTC_DEFAULT_URL).replace(/\/+$/, '');
     tick();
     // Amazon changes the URL without reloading when you pick a variation
     setInterval(tick, 800);

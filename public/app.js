@@ -848,7 +848,8 @@ $('#btn-copy-row').addEventListener('click', copyRow);
 
 // Chrome extension side panel sends lookups via postMessage
 window.addEventListener('message', (e) => {
-  if (!String(e.origin).startsWith('chrome-extension://')) return;
+  // messages come from the FTC Chrome extension's content script on Amazon listings
+  if (!(String(e.origin).startsWith('chrome-extension://') || e.origin === 'https://www.amazon.co.uk')) return;
   const d = e.data || {};
   if (d.type === 'ftc-page' && d.asin) {
     if (d.sellers) { Object.assign(SELLERS, d.sellers); LS.set('ftc_sellers', SELLERS); }
