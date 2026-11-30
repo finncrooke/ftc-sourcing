@@ -159,7 +159,7 @@ function feeModel(price) {
   const near = pool.reduce((a, b) => (Math.abs(b.price - price) < Math.abs(a.price - price) ? b : a));
   const rate = near.price > 0 ? near.referral / near.price : 0.15;
   const otherRate = near.referral + near.fba > 0 ? near.other / (near.referral + near.fba) : 0;
-  const referral = price * rate;
+  const referral = Math.round(price * rate * 100) / 100;
   return { price, referral, fba: near.fba, closing: near.closing, other: (referral + near.fba) * otherRate, tax: 0, exact: false };
 }
 function feesFor(price, mode) {
@@ -197,7 +197,8 @@ function calc(sale, mode = I.mode, costOverride) {
   const margin = (profit / sale) * 100;
   const avail = payout - extras;
   const maxNet = Math.min(avail / (1 + S.minRoi / 100), avail - S.minProfit);
-  const maxCost = maxNet / (1 - I.discount / 100);
+  // SellerAmp rounds Max Cost down and Breakeven up to the penny
+  const maxCost = Math.floor((maxNet / (1 - I.discount / 100)) * 100 + 1e-6) / 100;
   return { sale, ...f, storage, vat, payout, discount, extras, netCost, profit, roi, margin, maxCost };
 }
 function breakeven() {
@@ -208,7 +209,7 @@ function breakeven() {
     const mid = (lo + hi) / 2;
     if (calc(mid).profit >= 0) hi = mid; else lo = mid;
   }
-  return hi;
+  return Math.ceil(hi * 100 - 1e-6) / 100;
 }
 function verdict(r) {
   if (!r || !(parseFloat(I.cost) > 0)) return 'grey';
