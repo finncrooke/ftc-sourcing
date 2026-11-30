@@ -154,6 +154,8 @@ function parseBought(str) {
 function salesInfo(p) {
   const b = parseBought(p.bought || PAGE[p.asin]?.bought);
   if (b) return { n: b.n, label: b.label, src: 'amazon' };
+  const k = p.keepa?.monthlySold;
+  if (k > 0) return { n: k, label: (k >= 1000 ? +(k / 1000).toFixed(1) + 'k' : k) + '+/mo', src: 'keepa' };
   const e = estSales(p.bsr, p.categoryGroup);
   return { n: e, label: salesBucket(e), src: 'bsr' };
 }
@@ -428,6 +430,7 @@ function showProduct(p) {
   if (PAGE[p.asin]?.stock) p.stock = PAGE[p.asin].stock;
   // fresh lookups drop old stock; the extension (or server fallback) refills it
   loadAod(p);
+  loadKeepa(p);
   feeCache = new Map((p.fees || []).map((f) => [Number(f.price).toFixed(2), f]));
   const mem = costMem()[p.asin] || {};
   const o = p.offers || { offers: [] };
@@ -639,6 +642,18 @@ async function loadAod(p) {
   } catch {}
   p._aodBusy = false;
 }
+async function loadKeepa(p) {
+  if (p.demo || p._keepaBusy || SYNC.keepa === false) return;
+  if (p.keepa && Date.now() - p.keepa.at < 12 * 3600e3) return;
+  p._keepaBusy = true;
+  try {
+    const j = await api('/api/keepa?asin=' + p.asin);
+    if (j.configured === false) SYNC.keepa = false;
+    else if (j.at) { p.keepa = { monthlySold: j.monthlySold, at: j.at }; saveHistory(p); }
+    if (P === p && currentView === 'product') update();
+  } catch {}
+  p._keepaBusy = false;
+}
 function rememberCost() {
   const m = costMem(); m[P.asin] = { cost: I.cost, costVat: I.costVat, at: Date.now() }; LS.set('ftc_costs', m);
   clearTimeout(rememberCost._t);
@@ -731,7 +746,7 @@ function update() {
     ['Lowest FBA (Sellers)', (() => { const f = o.offers.filter((x) => x.type === 'FBA'); return f.length ? `${money(f[0].price)} (${f.length})` : '—'; })()],
     ['Lowest FBM', (() => { const f = o.offers.filter((x) => x.type === 'FBM'); return f.length ? `${money(f[0].price)} (${f.length})` : '—'; })()],
     p.subCategory ? ['Sub-category', `#${num(p.subCategory.rank)} in ${esc(p.subCategory.title)}`] : null,
-    ['Estimated Sales', si.src === 'amazon' ? `${si.label} <span style="color:var(--ink-3);font-size:12px">Amazon “bought in past month”</span>` : est != null ? `~${num(Math.round(est))}/mo <span style="color:var(--ink-3);font-size:12px">from BSR</span>` : 'Not enough data'],
+    ['Estimated Sales', si.src === 'amazon' ? `${si.label} <span style="color:var(--ink-3);font-size:12px">Amazon “bought in past month”</span>` : si.src === 'keepa' ? `${si.label} <span style="color:var(--ink-3);font-size:12px">Keepa (bought in past month)</span>` : est != null ? `~${num(Math.round(est))}/mo <span style="color:var(--ink-3);font-size:12px">from BSR</span>` : 'Not enough data'],
     ['Est. Sales (you)', yours != null ? `~${num(Math.round(yours))}/mo` : 'Not enough data'],
     ['Est. Time to Sale', days != null ? (days < 1 ? '< 1 day' : `~${Math.round(days)} day${Math.round(days) === 1 ? '' : 's'}`) + ` (qty ${I.qty})` : 'Not enough data'],
     ['Package', d?.l ? `${d.l.toFixed(1)} × ${d.w.toFixed(1)} × ${d.h.toFixed(1)} cm${d.kg ? ' · ' + d.kg.toFixed(2) + ' kg' : ''}` : '—'],
