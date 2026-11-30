@@ -72,6 +72,46 @@ async function api(path) {
   return j;
 }
 
+// ---------------- shared history (server) ----------------
+async function apiPost(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'x-ftc-key': S.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return r.json().catch(() => ({}));
+}
+let SYNC = { configured: null, items: [] };
+async function loadSync() {
+  if (!S.key) return;
+  try {
+    const j = await api('/api/history');
+    SYNC = { configured: !!j.configured, items: j.items || [] };
+    if (j.costs) {
+      const m = costMem();
+      for (const [a, c] of Object.entries(j.costs)) if (!m[a] || (c.at && (!m[a].at || c.at > m[a].at))) m[a] = c;
+      LS.set('ftc_costs', m);
+    }
+    if (currentView === 'home') viewHome();
+    else if (currentView === 'history') viewHistory();
+  } catch {}
+}
+function syncItem(p) {
+  if (!S.key || p.demo || SYNC.configured === false) return;
+  const r = (typeof calc === 'function' && P === p) ? calc(parseFloat(I.sale)) : null;
+  const item = { asin: p.asin, title: p.title, image: p.image, bsr: p.bsr, category: p.category, checkedAt: Date.now(),
+    sale: r ? r.sale : null, profit: r && parseFloat(I.cost) > 0 ? +r.profit.toFixed(2) : null, roi: r && r.roi != null && parseFloat(I.cost) > 0 ? +r.roi.toFixed(1) : null };
+  const i = SYNC.items.findIndex((x) => x.asin === p.asin);
+  if (i >= 0) SYNC.items.splice(i, 1);
+  SYNC.items.unshift(item);
+  apiPost('/api/history', { item }).catch(() => {});
+}
+// local history (full product data) + shared history from other devices, newest first
+function mergedHistory() {
+  const local = getHistory();
+  const seen = new Set(local.map((x) => x.asin));
+  const remote = SYNC.items.filter((x) => !seen.has(x.asin));
+  const byAsin = Object.fromEntries(SYNC.items.map((x) => [x.asin, x]));
+  return [...local.map((x) => ({ ...(byAsin[x.asin] || {}), ...x, checkedAt: Math.max(x.checkedAt || 0, byAsin[x.asin]?.checkedAt || 0) })), ...remote]
+    .sort((a, b) => (b.checkedAt || 0) - (a.checkedAt || 0));
+}
+
 // ---------------- history / caches ----------------
 const memCache = new Map();
 let SELLERS = { A3P5ROKL5A1OLE: 'Amazon', ...LS.get('ftc_sellers', {}) };
@@ -82,6 +122,8 @@ function saveHistory(p) {
   const h = getHistory().filter((x) => x.asin !== p.asin);
   h.unshift({ asin: p.asin, title: p.title, image: p.image, bsr: p.bsr, category: p.category, checkedAt: p.checkedAt, demo: !!p.demo, product: p });
   LS.set('ftc_history', h.slice(0, 40));
+  clearTimeout(saveHistory._t);
+  saveHistory._t = setTimeout(() => syncItem(p), 1500);
 }
 function cachedProduct(asin) {
   if (memCache.has(asin)) return memCache.get(asin);
@@ -308,7 +350,7 @@ function bindPanels() {
 // ---- home ----
 function viewHome() {
   currentView = 'home';
-  const h = getHistory().slice(0, 6);
+  const h = mergedHistory().slice(0, 6);
   view().innerHTML = `
     <div class="hero">
       ${LOGO}
@@ -326,17 +368,22 @@ function listItemHistory(x) {
   return `<a class="list-item" href="#/p/${x.asin}">
     ${x.image ? `<img src="${esc(x.image)}" alt="">` : '<div class="ph"></div>'}
     <div style="min-width:0"><div class="t">${esc(x.title)}</div><div class="m">${x.asin}${x.bsr ? ' · BSR ' + short(x.bsr) : ''}${x.demo ? ' · demo' : ''}</div></div>
-    <div class="x">${ago(x.checkedAt)}</div></a>`;
+    <div class="x">${ago(x.checkedAt)}${x.profit != null ? `<br><span class="${x.profit < 0 ? 'neg' : 'pos'}">${money(x.profit)}${x.roi != null ? ' · ' + Math.round(x.roi) + '%' : ''}</span>` : ''}</div></a>`;
 }
 
 // ---- history ----
 function viewHistory() {
   currentView = 'history';
-  const h = getHistory();
+  const h = mergedHistory();
   view().innerHTML = panel('history', ICON.list, 'History', h.length ? h.map(listItemHistory).join('') : '<div class="empty">No lookups yet</div>')
     + (h.length ? '<button class="btn block" id="clear-hist">Clear history</button>' : '');
   bindPanels();
-  $('#clear-hist')?.addEventListener('click', () => { if (confirm('Clear all history?')) { LS.set('ftc_history', []); memCache.clear(); viewHistory(); } });
+  $('#clear-hist')?.addEventListener('click', () => {
+    if (!confirm('Clear history on all your devices?')) return;
+    LS.set('ftc_history', []); memCache.clear(); SYNC.items = [];
+    if (SYNC.configured) apiPost('/api/history', { clear: true }).catch(() => {});
+    viewHistory();
+  });
 }
 
 // ---- search ----
@@ -593,7 +640,11 @@ async function loadAod(p) {
   p._aodBusy = false;
 }
 function rememberCost() {
-  const m = costMem(); m[P.asin] = { cost: I.cost, costVat: I.costVat }; LS.set('ftc_costs', m);
+  const m = costMem(); m[P.asin] = { cost: I.cost, costVat: I.costVat, at: Date.now() }; LS.set('ftc_costs', m);
+  clearTimeout(rememberCost._t);
+  const asin = P.asin, cost = I.cost, costVat = I.costVat;
+  const prod = P;
+  if (!P.demo && SYNC.configured !== false) rememberCost._t = setTimeout(() => { apiPost('/api/history', { cost: { asin, cost, costVat } }).catch(() => {}); if (P === prod) syncItem(prod); }, 900);
 }
 
 function setTile(id, value, cls) {
@@ -784,7 +835,8 @@ function viewSettings() {
     const out = $('#s-status'); out.textContent = 'Testing…'; out.className = 'status';
     try {
       const j = await api('/api/ping');
-      const bits = [j.credentials ? 'SP-API keys ✓' : 'SP-API keys missing', j.sellerId ? 'Seller ID ✓' : 'SELLER_ID missing'];
+      await loadSync();
+      const bits = [j.credentials ? 'SP-API keys ✓' : 'SP-API keys missing', j.sellerId ? 'Seller ID ✓' : 'SELLER_ID missing', SYNC.configured ? 'History sync ✓' : 'History sync not set up'];
       out.textContent = 'Connected · ' + bits.join(' · ');
       out.className = 'status ' + (j.credentials && j.sellerId ? 'v-g' : 'v-a');
     } catch (e) { out.textContent = e.message; out.className = 'status v-r'; }
@@ -930,6 +982,8 @@ window.addEventListener('message', (e) => {
   }
 });
 
+loadSync();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadSync(); });
 const startQ = params.get('q');
 const last = LS.get('ftc_last', null);
 if (!startQ && !location.hash && (STANDALONE || params.get('app') === '1') && last?.hash && Date.now() - last.at < 6 * 3600e3) {
