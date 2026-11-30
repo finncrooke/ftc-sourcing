@@ -10,9 +10,12 @@ const cache = new Map(); // asin -> {at, data}
 const unescape = (s) => s.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 
 export function parseAodHtml(html) {
-  const parts = html.split(/id="aod-(?:pinned-)?offer"/).slice(1);
+  // keep the separator so we know which block is the pinned (Buy Box) offer
+  const parts = html.split(/(id="aod-(?:pinned-)?offer")/).slice(1);
   const rows = [];
-  for (const chunk of parts) {
+  for (let i = 0; i < parts.length; i += 2) {
+    const pinned = parts[i].includes('pinned');
+    const chunk = parts[i + 1] || '';
     const soldIdx = chunk.indexOf('aod-offer-soldBy');
     const sold = soldIdx >= 0 ? chunk.slice(soldIdx, soldIdx + 2500) : '';
     const link = sold.match(/<a[^>]*href="[^"]*seller=([A-Z0-9]+)[^"]*"[^>]*>\s*([^<]+?)\s*</);
@@ -27,7 +30,7 @@ export function parseAodHtml(html) {
     if (atcM) { try { max = JSON.parse(unescape(atcM[1])).maxQty ?? null; } catch {} }
     // the basket button's label carries the offer price ("…from seller X and price £21.58")
     const pm = chunk.match(/and price £\s?([\d,]+\.\d{2})/);
-    if (id) rows.push({ id, name, price: pm ? parseFloat(pm[1].replace(/,/g, '')) : null, max: max != null ? Number(max) : null });
+    if (id) rows.push({ id, name, pinned, price: pm ? parseFloat(pm[1].replace(/,/g, '')) : null, max: max != null ? Number(max) : null });
   }
   return rows;
 }
@@ -65,7 +68,7 @@ export default async function handler(req, res) {
     }
     const sellers = {};
     offers.forEach((x) => { if (x.name) sellers[x.id] = x.name; });
-    const data = { blocked, status, sellers, stock: offers.map(({ id, price, max }) => ({ id, price, max })) };
+    const data = { blocked, status, sellers, stock: offers.map(({ id, price, max, pinned }) => ({ id, price, max, pinned })) };
     if (!blocked && offers.length) cache.set(asin, { at: Date.now(), data });
     res.json(data);
   } catch (e) {

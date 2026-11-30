@@ -58,6 +58,10 @@ if (Object.keys(SAVED).length && (SAVED.v || 1) < 2) { if (S.minRoi === 17) S.mi
 const params = new URLSearchParams(location.search);
 const EMBED = params.get('embed') === '1';
 if (EMBED) document.body.classList.add('embed');
+// Home-screen app (iOS "Add to Home Screen" / Android install)
+const STANDALONE = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+if (STANDALONE) document.body.classList.add('app');
+if (!EMBED && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
 // ---------------- API ----------------
 async function api(path) {
@@ -147,6 +151,8 @@ let P = null;        // current product
 let I = {};          // calculator inputs
 let feeCache = new Map();
 let offersPrimeOnly = false;
+let offersShowAll = false;
+const OFFERS_PAGE = 10;
 
 function feeModel(price) {
   const k = price.toFixed(2);
@@ -370,6 +376,7 @@ async function viewProduct(asin, refresh) {
 function showProduct(p) {
   currentView = 'product';
   P = p;
+  offersShowAll = false;
   if (PAGE[p.asin]?.bought) p.bought = PAGE[p.asin].bought;
   if (PAGE[p.asin]?.stock) p.stock = PAGE[p.asin].stock;
   // fresh lookups drop old stock; the extension (or server fallback) refills it
@@ -456,7 +463,7 @@ function renderProduct() {
       <span class="badge FBA">FBA: ${o.counts?.FBA ?? 0}</span>
       ${o.counts?.FBM ? `<span class="badge FBM">FBM: ${o.counts.FBM}</span>` : ''}
       <span style="flex:1"></span>
-      <a class="btn" target="_blank" rel="noopener" href="https://www.amazon.co.uk/dp/${p.asin}/ref=olp-opf-redir?aod=1">All offers</a>
+      <button class="btn" id="offers-more">Load more</button>
     </div>`;
 
   const ranks = `<div class="rows" id="ranks-rows"></div>
@@ -535,6 +542,7 @@ function bindProduct() {
   $('#c-discount').addEventListener('change', (e) => { I.discount = +e.target.value; update(); });
   $('#c-qty').addEventListener('input', (e) => { I.qty = Math.max(1, parseInt(e.target.value) || 1); update(); });
   $('#prime-only').addEventListener('change', (e) => { offersPrimeOnly = e.target.checked; update(); });
+  $('#offers-more').addEventListener('click', () => { offersShowAll = true; update(); });
   $('#btn-copy2').addEventListener('click', copyRow);
   $('#offers-body').addEventListener('click', (e) => {
     if (e.target.closest('a')) return;
@@ -633,13 +641,26 @@ function update() {
   setTile('t-be', be ? money(be) : '—', !be ? 'grey' : sale >= be ? 'green' : 'red');
 
   // offers table
-  const rows = o.offers.filter((x) => !offersPrimeOnly || x.prime);
+  const allRows = o.offers.filter((x) => !offersPrimeOnly || x.prime);
+  const rows = offersShowAll ? allRows : allRows.slice(0, OFFERS_PAGE);
+  const moreBtn = $('#offers-more');
+  if (moreBtn) { moreBtn.disabled = rows.length >= allRows.length; moreBtn.textContent = moreBtn.disabled ? 'All loaded' : `Load more (${allRows.length - rows.length})`; }
+  // Buy Box: SP-API flag, else the offer Amazon pins at the top of its offers drawer
+  const anyBB = o.offers.some((x) => x.buyBox);
+  const pin = (P.stock || []).find((s) => s.pinned);
+  const isBB = (x) => x.buyBox || (!anyBB && pin && pin.id === x.sellerId && (pin.price == null || Math.abs(pin.price - x.price) < 0.01));
   $('#offers-body').innerHTML = rows.length ? rows.map((x, i) => {
     const rr = calc(x.price);
     const ok = rr && hasCost;
     const c = !ok ? '' : rr.profit >= S.minProfit && rr.roi >= S.minRoi ? 'pos' : rr.profit < 0 ? 'neg' : '';
-    return `<tr data-price="${x.price}" class="${x.buyBox ? 'bb' : ''}"><td>${i + 1}</td>
-      <td><a class="badge ${x.type}" data-tip="${esc(SELLERS[x.sellerId] || 'Seller ' + x.sellerId)}" href="https://www.amazon.co.uk/sp?seller=${x.sellerId}" target="_blank" rel="noopener">${x.type}</a>${x.buyBox ? '<span class="bbstar" title="Buy Box">★</span>' : ''}</td>
+    const bb = isBB(x);
+    const mine = x.mine || (P.me && x.sellerId === P.me);
+    const name = SELLERS[x.sellerId] || 'Seller ' + x.sellerId;
+    const badge = mine
+      ? `<a class="badge me" data-tip="You — ${esc(name)} (${x.type})" href="https://www.amazon.co.uk/sp?seller=${x.sellerId}" target="_blank" rel="noopener">${LOGO}</a>`
+      : `<a class="badge ${x.type}" data-tip="${esc(name)}" href="https://www.amazon.co.uk/sp?seller=${x.sellerId}" target="_blank" rel="noopener">${x.type}</a>`;
+    return `<tr data-price="${x.price}" class="${bb ? 'bb' : ''}${mine ? ' mine' : ''}"><td>${i + 1}</td>
+      <td>${badge}${bb ? '<span class="bbstar" title="Buy Box">★</span>' : ''}</td>
       <td class="stock">${(() => { const n = stockFor(x); return n == null ? '—' : n >= 30 ? '30+' : n; })()}</td>
       <td>${money(x.price).replace('£ ', '£')}</td>
       <td class="${c}">${ok ? money(rr.profit).replace('£ ', '£') : '—'}</td>
@@ -826,6 +847,7 @@ if (LS.get('ftc_quick', false)) document.body.classList.add('quick');
 // ---------------- router ----------------
 function route() {
   stopScanner();
+  if (!EMBED && !/^#\/(scan|q\/)/.test(location.hash)) LS.set('ftc_last', { hash: location.hash, at: Date.now() });
   const h = location.hash.slice(1) || '/';
   const parts = h.split('/').filter(Boolean);
   const name = parts[0] || 'home';
@@ -841,6 +863,38 @@ function route() {
   }
 }
 window.addEventListener('hashchange', route);
+
+// Pull down at the top of the page to refresh (there's no browser reload button in the home-screen app)
+(() => {
+  const el = document.getElementById('ptr');
+  let y0 = null, dy = 0, busy = false;
+  window.addEventListener('touchstart', (e) => {
+    if (busy || window.scrollY > 0 || e.touches.length !== 1 || currentView === 'scan') { y0 = null; return; }
+    if (e.target.closest('input, select, textarea, .otable')) { y0 = null; return; }
+    y0 = e.touches[0].clientY; dy = 0;
+  }, { passive: true });
+  window.addEventListener('touchmove', (e) => {
+    if (y0 == null) return;
+    dy = Math.max(0, e.touches[0].clientY - y0);
+    if (dy > 0 && window.scrollY <= 0) {
+      const pull = Math.min(90, dy * 0.5);
+      el.style.transform = `translate(-50%, ${pull}px)`;
+      el.style.opacity = Math.min(1, pull / 45);
+      el.classList.toggle('ready', pull >= 60);
+    }
+  }, { passive: true });
+  window.addEventListener('touchend', () => {
+    if (y0 == null) return;
+    const go = Math.min(90, dy * 0.5) >= 60;
+    y0 = null;
+    if (!go) { el.style.transform = ''; el.style.opacity = 0; el.classList.remove('ready'); return; }
+    busy = true; el.classList.add('spin');
+    if (navigator.vibrate) navigator.vibrate(10);
+    const done = () => { busy = false; el.classList.remove('spin', 'ready'); el.style.transform = ''; el.style.opacity = 0; };
+    if (currentView === 'product' && P) { location.hash = '#/p/' + P.asin + '/refresh'; setTimeout(done, 900); }
+    else { route(); setTimeout(done, 500); }
+  });
+})();
 
 $('#search-form').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -877,6 +931,10 @@ window.addEventListener('message', (e) => {
 });
 
 const startQ = params.get('q');
+const last = LS.get('ftc_last', null);
+if (!startQ && !location.hash && (STANDALONE || params.get('app') === '1') && last?.hash && Date.now() - last.at < 6 * 3600e3) {
+  history.replaceState(null, '', '/' + last.hash);
+}
 if (startQ) location.hash = /^B0[A-Z0-9]{8}$/i.test(startQ) ? '#/p/' + startQ.toUpperCase() : '#/q/' + encodeURIComponent(startQ);
 else route();
 function sendLayout() {

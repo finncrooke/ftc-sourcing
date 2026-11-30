@@ -165,6 +165,7 @@ export async function getOffers(asin) {
       type: isAmazon ? 'AMZ' : o.IsFulfilledByAmazon ? 'FBA' : 'FBM',
       price: Math.round(price * 100) / 100,
       buyBox: !!o.IsBuyBoxWinner,
+      mine: !!o.MyOffer || (!!process.env.SELLER_ID && o.SellerId === process.env.SELLER_ID),
       prime: !!(o.PrimeInformation?.IsPrime || o.IsFulfilledByAmazon),
       feedbackPct: o.SellerFeedbackRating?.SellerPositiveFeedbackRating ?? null,
       feedbackCount: o.SellerFeedbackRating?.FeedbackCount ?? null,

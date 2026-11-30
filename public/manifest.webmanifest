@@ -1,12 +1,22 @@
 {
+  "id": "/",
   "name": "FTC Sourcing",
   "short_name": "FTC",
-  "start_url": "/",
+  "description": "Amazon UK sourcing — fees, offers, stock and profit.",
+  "start_url": "/?app=1",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#0e0f12",
   "theme_color": "#0e0f12",
   "icons": [
-    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" },
-    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "shortcuts": [
+    { "name": "Scan barcode", "url": "/?app=1#/scan", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "History", "url": "/?app=1#/history", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
   ]
 }

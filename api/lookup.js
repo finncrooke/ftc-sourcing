@@ -51,6 +51,7 @@ export async function buildProduct(asin) {
       restrictions: restr.ok ? null : restr.error,
       inbound: inbound.ok ? null : inbound.error,
     },
+    me: process.env.SELLER_ID || null,
     checkedAt: Date.now(),
   };
 }

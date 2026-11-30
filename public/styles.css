@@ -239,3 +239,45 @@ a.badge[data-tip]:hover::after { content: attr(data-tip); position: absolute; le
 .pd-links a img { width: 24px; height: 24px; display: block; }
 .pd-links a.tile { background: none; padding: 0; overflow: hidden; }
 .pd-links a.tile img { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; }
+
+/* your own offer: FTC logo instead of the FBA/FBM badge */
+.badge.me { background: #0e0f12; border-color: #0e0f12; color: #fff; padding: 3px 7px; display: inline-flex; align-items: center; vertical-align: middle; }
+.badge.me svg.logo { height: 11px; width: auto; display: block; color: #fff; stroke: none; }
+.otable tr.mine td { background: #eef0ff !important; }
+/* Buy Box holder: every number in the row bold */
+.otable tr.bb td, .otable tr.bb td * { font-weight: 700; }
+
+/* ---------- native-app feel (phone / home-screen app) ---------- */
+html, body { overscroll-behavior-y: none; }
+body { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+.topbar, .bottombar, .panel-head, .tile-h, .btn, .seg, .pd-links, .offers-top, .icon-btn { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+img { -webkit-touch-callout: none; }
+.bottombar { padding-top: 6px; border-top: 1px solid #1f2128; }
+.bottombar a, .bottombar button { flex-direction: column; align-items: center; gap: 2px; padding: 4px 10px; min-width: 58px; text-decoration: none; color: #9aa0ab; transition: color .12s, transform .08s; }
+.bottombar svg { width: 26px; height: 26px; }
+.bottombar .lbl { font-size: 10.5px; font-weight: 500; letter-spacing: .01em; }
+.bottombar .on { background: none; color: #fff; }
+.bottombar .accent { color: var(--accent); }
+.bottombar a:active, .bottombar button:active { transform: scale(.92); }
+.btn:active, .pd-links a:active, .list-item:active { transform: scale(.97); }
+.list-item:active { background: #f0f1f4; }
+.panel-head:active { background: #dcdde2; }
+.btn, .pd-links a, .list-item { transition: transform .08s, background .12s; }
+body.app #btn-fwd { display: none; }
+body.app .topbar { padding-top: max(env(safe-area-inset-top, 0px), 8px); }
+@media (max-width: 520px) {
+  #view { padding: 6px 6px 12px; }
+  .panel { border-radius: 10px; overflow: hidden; margin-bottom: 8px; }
+  .panel-head { font-size: 16px; padding: 11px 12px; }
+  .search input { font-size: 16px; }
+}
+/* pull to refresh */
+.ptr { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 96px); transform: translate(-50%, 0); opacity: 0; z-index: 25;
+  width: 36px; height: 36px; border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.2); display: flex; align-items: center; justify-content: center; pointer-events: none; transition: opacity .15s; }
+.ptr-spin { width: 18px; height: 18px; border: 2.5px solid #d5d7dd; border-top-color: var(--accent-ink); border-radius: 50%; }
+.ptr.ready .ptr-spin { border-top-color: var(--green); }
+.ptr.spin { transform: translate(-50%, 60px) !important; opacity: 1 !important; transition: transform .2s; }
+.ptr.spin .ptr-spin { animation: spin .7s linear infinite; }
+.bottombar .accent:not(.on) { color: #9aa0ab; }
+.bottombar .on { color: #fff; }
+.bottombar .on svg { color: var(--accent); }

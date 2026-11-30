@@ -12,6 +12,7 @@ export function demoProduct() {
     type: i === 0 ? 'AMZ' : 'FBA',
     price,
     buyBox: i === 0,
+    mine: i === 4,
     prime: true,
     feedbackPct: i === 0 ? null : 90 + i,
     feedbackCount: i === 0 ? null : 120 * i,
