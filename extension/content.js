@@ -42,7 +42,8 @@
     Object.assign(wrap.style, { position: 'absolute', inset: '0', background: '#0e0f12', boxShadow: '4px 0 18px rgba(0,0,0,.18)' });
     frame = document.createElement('iframe');
     // load the FTC site straight into the panel (no extension page in between)
-    frame.src = siteBase + '/?embed=1&q=' + encodeURIComponent(asin);
+    // fresh URL every load so Chrome never reuses an old cached copy of the page
+    frame.src = siteBase + '/?embed=1&q=' + encodeURIComponent(asin) + '&t=' + Date.now();
     frame.allow = 'clipboard-write';
     Object.assign(frame.style, { border: '0', width: '100%', height: '100%', display: 'block' });
     tabBtn = document.createElement('button');
