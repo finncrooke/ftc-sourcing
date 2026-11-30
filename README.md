@@ -15,7 +15,7 @@ Personal Amazon UK sourcing tool (SellerAmp-style): product details, quick info,
 SP-API roles needed on the app: Product Listing (catalog, restrictions), Pricing (offers, fees), Amazon Fulfillment (FBA inbound eligibility — optional).
 
 ## Chrome extension
-`chrome://extensions` → Developer mode → Load unpacked → select the `extension` folder. Set the site address in the extension's Options if it isn't `https://ftc-sourcing.vercel.app`. Click the FTC icon to open the side panel; it follows the Amazon product page you're on. Right-click any selected ASIN/EAN → "Look up in FTC".
+`chrome://extensions` → Developer mode → Load unpacked → select the `extension` folder. Set the site address in the extension's Options if it isn't `https://ftc-sourcing-em9q.vercel.app`. Click the FTC icon to open the side panel; it follows the Amazon product page you're on. Right-click any selected ASIN/EAN → "Look up in FTC".
 
 ## Notes
 - Est. Sales is a rough BSR curve, not Keepa data.
