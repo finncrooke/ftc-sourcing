@@ -603,22 +603,25 @@ function bindProduct() {
     if (e.target.closest('[data-toggle=fees]')) $('#fee-break')?.classList.toggle('open');
   });
 }
-// Cash-register style entry (like SellerAmp): digits fill from the right, so typing 1 3 3 3 gives 13.33
+// Cash-register style entry (like SellerAmp): 1-2 digits are whole pounds (4 -> 4, 40 -> 40);
+// from the 3rd digit the last two become pence (405 -> 4.05, 1333 -> 13.33). Typing "." switches to normal entry.
 function moneyField(el, onVal) {
   // select the whole value when the box is entered, so new digits replace the old price
-  let fresh = false;
-  el.addEventListener('focus', () => { fresh = true; try { el.setSelectionRange(0, el.value.length); } catch {} });
+  let fresh = false, manual = false;
+  el.addEventListener('focus', () => { fresh = true; manual = false; try { el.setSelectionRange(0, el.value.length); } catch {} });
   el.addEventListener('mouseup', (e) => { if (fresh) { e.preventDefault(); fresh = false; } });
   el.addEventListener('touchend', () => { if (fresh) { setTimeout(() => { try { el.setSelectionRange(0, el.value.length); } catch {} }, 0); fresh = false; } });
+  el.addEventListener('beforeinput', (e) => { if (e.data && /[.,]/.test(e.data)) manual = true; });
   el.addEventListener('input', () => {
     let v = el.value;
-    if (S.autoDecimal !== false) {
+    if (S.autoDecimal !== false && !manual) {
       const d = v.replace(/\D/g, '').replace(/^0+/, '').slice(0, 9);
-      v = d ? (parseInt(d, 10) / 100).toFixed(2) : '';
+      v = !d ? '' : d.length <= 2 ? d : (parseInt(d, 10) / 100).toFixed(2);
       el.value = v;
       try { el.setSelectionRange(v.length, v.length); } catch {}
     } else {
-      v = v.replace(/[^\d.]/g, '');
+      v = v.replace(',', '.').replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
+      if (v !== el.value) el.value = v;
     }
     onVal(v);
   });
@@ -810,7 +813,7 @@ function viewSettings() {
       ${f('minProfit', 'Minimum profit £', '')}
       <div class="f"><label for="s-vatOnFees">Add 20% VAT on fees<small>Keep on while you're not VAT registered</small></label>
         <label class="switch"><input type="checkbox" id="s-vatOnFees" ${S.vatOnFees ? 'checked' : ''}><span></span></label></div>
-      <div class="f"><label for="s-autoDecimal">Auto decimal point<small>Type 1333 to get 13.33, like SellerAmp</small></label>
+      <div class="f"><label for="s-autoDecimal">Auto decimal point<small>Like SellerAmp: 40 stays 40, 405 becomes 4.05, 1333 becomes 13.33</small></label>
         <label class="switch"><input type="checkbox" id="s-autoDecimal" ${S.autoDecimal !== false ? 'checked' : ''}><span></span></label></div>
       ${f('dst', 'Digital Services Fee %', 'Amazon UK charges 2% on selling + FBA fees')}
       ${f('prep', 'Prep fee per unit £', 'e.g. your prep centre charge')}
