@@ -372,7 +372,7 @@ function showProduct(p) {
   if (PAGE[p.asin]?.bought) p.bought = PAGE[p.asin].bought;
   if (PAGE[p.asin]?.stock) p.stock = PAGE[p.asin].stock;
   // fresh lookups drop old stock; the extension (or server fallback) refills it
-  setTimeout(() => loadAod(p), EMBED ? 2500 : 0);
+  loadAod(p);
   feeCache = new Map((p.fees || []).map((f) => [Number(f.price).toFixed(2), f]));
   const mem = costMem()[p.asin] || {};
   const o = p.offers || { offers: [] };
@@ -573,14 +573,16 @@ function stockFor(o) {
 }
 let aodTimer = null;
 async function loadAod(p) {
-  if (p.demo || p.stock || p._aodTried) return;
-  p._aodTried = true;
+  if (p.demo || p._aodBusy) return;
+  if (p.stock && p.stockAt && Date.now() - p.stockAt < 10 * 60e3) return;
+  p._aodBusy = true;
   try {
     const j = await api('/api/aod?asin=' + p.asin);
     if (j.sellers) { Object.assign(SELLERS, j.sellers); LS.set('ftc_sellers', SELLERS); }
-    if (j.stock && j.stock.length && !p.stock) { p.stock = j.stock; saveHistory(p); }
+    if (j.stock && j.stock.length) { p.stock = j.stock; p.stockAt = Date.now(); saveHistory(p); }
     if (P === p && currentView === 'product') update();
   } catch {}
+  p._aodBusy = false;
 }
 function rememberCost() {
   const m = costMem(); m[P.asin] = { cost: I.cost, costVat: I.costVat }; LS.set('ftc_costs', m);

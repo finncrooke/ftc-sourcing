@@ -34,10 +34,11 @@
   function build(asin) {
     host = document.createElement('div');
     host.id = 'ftc-sourcing-panel';
-    Object.assign(host.style, {
-      position: 'fixed', top: '0', left: '0', width: WIDTH + 'px', height: '100vh', zIndex: '2147483646',
-      background: '#0e0f12', boxShadow: '4px 0 18px rgba(0,0,0,.18)', transition: 'transform .18s ease',
-    });
+    Object.assign(host.style, { position: 'fixed', top: '0', left: '0', width: WIDTH + 'px', height: '100vh', zIndex: '2147483646', transition: 'transform .18s ease', display: 'block' });
+    // closed shadow root: page scripts and other extensions can't find or remove the iframe inside
+    const root = host.attachShadow({ mode: 'closed' });
+    const wrap = document.createElement('div');
+    Object.assign(wrap.style, { position: 'absolute', inset: '0', background: '#0e0f12', boxShadow: '4px 0 18px rgba(0,0,0,.18)' });
     frame = document.createElement('iframe');
     frame.src = chrome.runtime.getURL('frame.html') + '?asin=' + asin;
     frame.allow = 'clipboard-write';
@@ -46,10 +47,11 @@
     Object.assign(tabBtn.style, {
       position: 'absolute', right: '-34px', top: '120px', width: '34px', height: '64px', border: '0',
       borderRadius: '0 8px 8px 0', background: '#0e0f12', color: '#fff', font: '700 12px -apple-system,Segoe UI,sans-serif',
-      cursor: 'pointer', boxShadow: '3px 0 10px rgba(0,0,0,.15)',
+      cursor: 'pointer', boxShadow: '3px 0 10px rgba(0,0,0,.15)', padding: '0',
     });
     tabBtn.addEventListener('click', () => { open = !open; chrome.storage.local.set({ ftcOpen: open }); applyOpen(); });
-    host.append(tabBtn, frame);
+    wrap.append(frame);
+    root.append(wrap, tabBtn);
     document.documentElement.appendChild(host);
     applyOpen();
   }
@@ -67,49 +69,19 @@
     const m = t.match(/([\d.,]+\s*K?\s*\+)\s*bought in past month/i);
     return m ? m[1].replace(/\s+/g, '') : null;
   }
-  // Amazon's "All offers" drawer: seller names + max order quantity per offer (= stock, capped at 30)
-  function parseAod(html) {
-    const d = new DOMParser().parseFromString(html, 'text/html');
-    const rows = [];
-    d.querySelectorAll('#aod-pinned-offer, #aod-offer').forEach((o) => {
-      const a = o.querySelector('#aod-offer-soldBy a');
-      const name = (o.querySelector('#aod-offer-soldBy a, #aod-offer-soldBy .a-col-right span') || {}).textContent?.trim() || '';
-      let id = a ? (a.getAttribute('href') || '').match(/seller=([A-Z0-9]+)/)?.[1] : null;
-      if (!id && /^amazon(\.co\.uk)?$/i.test(name)) id = AMAZON_ID;
-      let atc = {};
-      try { atc = JSON.parse(o.querySelector('[data-aod-atc-action]')?.dataset.aodAtcAction || '{}'); } catch {}
-      const lbl = [...o.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).find((t) => /and price £/.test(t)) || '';
-      const pm = lbl.match(/and price £\s?([\d,]+\.\d{2})/);
-      if (id) rows.push({ id, name, price: pm ? parseFloat(pm[1].replace(/,/g, '')) : null, max: atc.maxQty != null ? Number(atc.maxQty) : null });
-    });
-    return rows;
-  }
-  async function aodData(asin) {
-    const seen = new Set(), offers = [];
-    for (let pg = 1; pg <= 4; pg++) {
-      try {
-        const r = await fetch(`/gp/product/ajax/aodAjaxMain/?asin=${asin}&pc=dp&experienceId=aodAjaxMain&pageno=${pg}`, { credentials: 'include' });
-        const rows = parseAod(await r.text());
-        let added = 0;
-        for (const x of rows) { const k = x.id + '|' + x.price; if (!seen.has(k)) { seen.add(k); offers.push(x); added++; } }
-        if (added === 0 || rows.length < 10) break;
-      } catch { break; }
-    }
-    const sellers = {};
-    offers.forEach((x) => { if (x.name) sellers[x.id] = x.id === AMAZON_ID ? 'Amazon' : x.name; });
-    return { sellers, stock: offers.map(({ id, price, max }) => ({ id, price, max })) };
-  }
   async function sendPageData(asin) {
     if (sentPage.has(asin)) return;
     sentPage.add(asin);
+    // Only reads text already on the page. Seller names + stock come from FTC's server,
+    // so nothing here touches your Amazon session or opens the offers drawer.
     post({ type: 'ftc-page', asin, bought: boughtText() });
-    const { sellers, stock } = await aodData(asin);
-    if (asin === currentAsin) post({ type: 'ftc-page', asin, bought: boughtText(), sellers, stock });
+    setTimeout(() => { if (asin === currentAsin) post({ type: 'ftc-page', asin, bought: boughtText() }); }, 2500);
   }
 
   function tick() {
     const asin = listingAsin();
     if (!asin) { if (host) destroy(); currentAsin = null; return; }
+    if (host && !host.isConnected) document.documentElement.appendChild(host); // put it back if something removed it
     if (asin === currentAsin) return;
     currentAsin = asin;
     if (!host) build(asin); else post({ type: 'ftc-lookup', q: asin });
