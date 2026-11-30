@@ -1,6 +1,19 @@
 {
-  "regions": ["lhr1"],
+  "framework": null,
+  "outputDirectory": "public",
+  "buildCommand": "",
+  "regions": [
+    "lhr1"
+  ],
   "headers": [
-    { "source": "/(.*)", "headers": [ { "key": "Content-Security-Policy", "value": "frame-ancestors 'self' chrome-extension:" } ] }
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors 'self' chrome-extension:"
+        }
+      ]
+    }
   ]
 }

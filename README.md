@@ -3,7 +3,7 @@
 Personal Amazon UK sourcing tool (SellerAmp-style): product details, quick info, alerts, live offers, ranks/estimates and a profit calculator. Web app + Chrome extension side panel. Data comes from Amazon SP-API using your own seller account.
 
 ## Deploy (Vercel)
-1. Import this repo in Vercel (Add New → Project). Framework preset: **Other**. Output directory: `public`. No build command.
+1. Import this repo in Vercel (Add New → Project). Settings are preset in vercel.json — just click Deploy.
 2. Settings → Environment Variables (Production):
    - `LWA_CLIENT_ID` — SP-API app LWA client ID
    - `LWA_CLIENT_SECRET` — LWA client secret
