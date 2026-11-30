@@ -9,6 +9,24 @@
   let siteBase = FTC_DEFAULT_URL;
   let layout = { side: 'left', width: 400 };
   const sentPage = new Set();
+  // FTC logo, turned to read top-to-bottom for the collapsed tab
+  const LOGO_D = 'M471,87 467,107 468,142 473,161 482,180 494,197 515,217 535,230 561,241 589,248 618,251 739,251 784,191 624,191 603,188 594,185 573,173 566,167 555,151 549,132 549,117 553,101 561,87Z M0,250 73,251 73,148 75,146 238,146 283,87 74,87 74,59 338,59 339,251 415,251 416,59 739,59 784,0 1,0Z';
+  function logoSvg() {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 253 786');
+    svg.setAttribute('width', '15');
+    svg.setAttribute('height', '46');
+    svg.style.display = 'block';
+    svg.style.margin = '0 auto';
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', LOGO_D);
+    path.setAttribute('fill', '#fff');
+    path.setAttribute('fill-rule', 'evenodd');
+    path.setAttribute('transform', 'rotate(90) translate(0 -253)');
+    svg.appendChild(path);
+    return svg;
+  }
 
   function listingAsin() {
     const m = location.pathname.match(ASIN_RE);
@@ -38,9 +56,10 @@
     const de = document.documentElement.style;
     de.marginLeft = !L && open ? W + 'px' : '';
     de.marginRight = L && open ? W + 'px' : '';
-    tabBtn.textContent = open ? (L ? '›' : '‹') : 'FTC';
-    tabBtn.style.writingMode = open ? 'horizontal-tb' : 'vertical-rl';
-    tabBtn.style.fontSize = open ? '22px' : '12px';
+    tabBtn.textContent = open ? (L ? '›' : '‹') : '';
+    if (!open) tabBtn.appendChild(logoSvg());
+    tabBtn.style.fontSize = '22px';
+    tabBtn.style.height = open ? '64px' : '72px';
     tabBtn.title = open ? 'Hide FTC' : 'Show FTC';
   }
 

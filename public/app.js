@@ -394,12 +394,11 @@ function renderProduct() {
   const o = p.offers || { offers: [], counts: {} };
   const img = p.image ? `<img src="${esc(p.image)}" alt="">` : '<div class="noimg">No image</div>';
   const links = [
-    ['https://www.amazon.co.uk/dp/' + p.asin, '<b>a</b>', 'Amazon'],
-    ['https://keepa.com/#!product/2-' + p.asin, '<b>K</b>', 'Keepa'],
-    ['https://www.google.co.uk/search?q=' + encodeURIComponent(p.ean || p.title), '<b>G</b>', 'Google'],
-    ['https://sellercentral.amazon.co.uk/product-search/search?q=' + p.asin, ICON.box, 'Seller Central'],
-    ['https://www.google.co.uk/search?tbm=shop&q=' + encodeURIComponent(p.ean || p.title), ICON.cart, 'Google Shopping'],
-  ].map(([h, i, t]) => `<a href="${h}" target="_blank" rel="noopener" title="${t}">${i}</a>`).join('');
+    ['https://www.amazon.co.uk/dp/' + p.asin, '<img src="/icons/amazon.png" alt="">', 'Amazon', ''],
+    ['https://keepa.com/#!product/2-' + p.asin, '<img src="/icons/keepa.png" alt="">', 'Keepa', 'tile'],
+    ['https://www.google.co.uk/search?q=' + encodeURIComponent(p.ean || p.title), '<img src="/icons/google.png" alt="">', 'Google', ''],
+    ['https://sellercentral.amazon.co.uk/product-search/search?q=' + p.asin, ICON.box, 'Seller Central', ''],
+  ].map(([h, i, t, c]) => `<a href="${h}" target="_blank" rel="noopener" title="${t}" class="${c}">${i}</a>`).join('');
 
   const errs = Object.entries(p.errors || {}).filter(([k, v]) => v && k !== 'inbound');
   const details = `

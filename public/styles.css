@@ -235,3 +235,7 @@ a.badge[data-tip]:hover::after { content: attr(data-tip); position: absolute; le
 .tile-v .sub { font-size: 12px; opacity: .8; }
 
 .otable td.stock { text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px; }
+
+.pd-links a img { width: 24px; height: 24px; display: block; }
+.pd-links a.tile { background: none; padding: 0; overflow: hidden; }
+.pd-links a.tile img { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; }
