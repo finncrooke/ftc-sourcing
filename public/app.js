@@ -46,7 +46,7 @@ const ICON = {
 
 // ---------------- settings ----------------
 const DEFAULTS = {
-  key: '', minRoi: 20, minProfit: 3, vatOnFees: true, dst: 2, prep: 0, inbound: 0, fbmShip: 3.5,
+  key: '', minRoi: 20, minProfit: 3, vatOnFees: true, autoDecimal: true, dst: 2, prep: 0, inbound: 0, fbmShip: 3.5,
   storageOff: 0.78, storagePeak: 1.2, ipBrands: '', costVat: 'inc', defaultMode: 'FBA', v: 2,
 };
 const SAVED = LS.get('ftc_settings', {});
@@ -495,7 +495,7 @@ function renderProduct() {
 
 function moneyInput(id, withVat) {
   return `<div class="money"><span class="cur">£</span>
-    <input id="${id}" type="text" inputmode="decimal" autocomplete="off">
+    <input id="${id}" type="text" inputmode="${S.autoDecimal !== false ? 'numeric' : 'decimal'}" autocomplete="off">
     ${withVat ? `<select id="${id}-vat"><option value="inc">inc. VAT</option><option value="ex">ex. VAT</option></select>` : '<span class="tail"></span>'}</div>`;
 }
 
@@ -524,12 +524,8 @@ function scheduleExactFees() {
 
 function bindProduct() {
   $$('[data-copy]').forEach((el) => el.addEventListener('click', () => copy(el.dataset.copy)));
-  for (const id of ['q-cost', 'c-cost']) $('#' + id).addEventListener('input', (e) => {
-    I.cost = e.target.value.replace(/[^\d.]/g, ''); syncInputs(id); rememberCost(); update();
-  });
-  for (const id of ['q-sale', 'c-sale']) {
-    $('#' + id).addEventListener('input', (e) => { I.sale = e.target.value.replace(/[^\d.]/g, ''); syncInputs(id); update(); scheduleExactFees(); });
-  }
+  for (const id of ['q-cost', 'c-cost']) moneyField($('#' + id), (v) => { I.cost = v; syncInputs(id); rememberCost(); update(); });
+  for (const id of ['q-sale', 'c-sale']) moneyField($('#' + id), (v) => { I.sale = v; syncInputs(id); update(); scheduleExactFees(); });
   for (const id of ['q-cost-vat', 'c-cost-vat']) $('#' + id).addEventListener('change', (e) => { I.costVat = e.target.value; syncInputs(); rememberCost(); update(); });
   $$('#c-mode button').forEach((b) => b.addEventListener('click', () => { I.mode = b.dataset.m; syncInputs(); update(); }));
   $('#c-storage').addEventListener('input', (e) => { I.storage = +e.target.value; $('#c-storage-v').textContent = I.storage; update(); });
@@ -544,6 +540,26 @@ function bindProduct() {
   });
   $('#res').addEventListener('click', (e) => {
     if (e.target.closest('[data-toggle=fees]')) $('#fee-break')?.classList.toggle('open');
+  });
+}
+// Cash-register style entry (like SellerAmp): digits fill from the right, so typing 1 3 3 3 gives 13.33
+function moneyField(el, onVal) {
+  // select the whole value when the box is entered, so new digits replace the old price
+  let fresh = false;
+  el.addEventListener('focus', () => { fresh = true; try { el.setSelectionRange(0, el.value.length); } catch {} });
+  el.addEventListener('mouseup', (e) => { if (fresh) { e.preventDefault(); fresh = false; } });
+  el.addEventListener('touchend', () => { if (fresh) { setTimeout(() => { try { el.setSelectionRange(0, el.value.length); } catch {} }, 0); fresh = false; } });
+  el.addEventListener('input', () => {
+    let v = el.value;
+    if (S.autoDecimal !== false) {
+      const d = v.replace(/\D/g, '').replace(/^0+/, '').slice(0, 9);
+      v = d ? (parseInt(d, 10) / 100).toFixed(2) : '';
+      el.value = v;
+      try { el.setSelectionRange(v.length, v.length); } catch {}
+    } else {
+      v = v.replace(/[^\d.]/g, '');
+    }
+    onVal(v);
   });
 }
 function rememberCost() {
@@ -684,6 +700,8 @@ function viewSettings() {
       ${f('minProfit', 'Minimum profit £', '')}
       <div class="f"><label for="s-vatOnFees">Add 20% VAT on fees<small>Keep on while you're not VAT registered</small></label>
         <label class="switch"><input type="checkbox" id="s-vatOnFees" ${S.vatOnFees ? 'checked' : ''}><span></span></label></div>
+      <div class="f"><label for="s-autoDecimal">Auto decimal point<small>Type 1333 to get 13.33, like SellerAmp</small></label>
+        <label class="switch"><input type="checkbox" id="s-autoDecimal" ${S.autoDecimal !== false ? 'checked' : ''}><span></span></label></div>
       ${f('dst', 'Digital Services Fee %', 'Amazon UK charges 2% on selling + FBA fees')}
       ${f('prep', 'Prep fee per unit £', 'e.g. your prep centre charge')}
       ${f('inbound', 'Inbound shipping per unit £', 'Shipping to Amazon')}
@@ -705,6 +723,7 @@ function viewSettings() {
     S[el.dataset.key] = el.type === 'number' ? parseFloat(el.value) || 0 : el.value.trim(); saveSettings(); toast('Saved');
   }));
   $('#s-vatOnFees').addEventListener('change', (e) => { S.vatOnFees = e.target.checked; saveSettings(); toast('Saved'); });
+  $('#s-autoDecimal').addEventListener('change', (e) => { S.autoDecimal = e.target.checked; saveSettings(); toast('Saved'); });
   $('#s-costVat').addEventListener('change', (e) => { S.costVat = e.target.value; saveSettings(); toast('Saved'); });
   $('#s-defaultMode').addEventListener('change', (e) => { S.defaultMode = e.target.value; saveSettings(); toast('Saved'); });
   $('#s-ipBrands').addEventListener('change', (e) => { S.ipBrands = e.target.value; saveSettings(); toast('Saved'); });
