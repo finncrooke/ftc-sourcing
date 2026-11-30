@@ -1,15 +1,43 @@
 {
   "manifest_version": 3,
   "name": "FTC Sourcing",
-  "version": "2.5.0",
-  "description": "FTC sourcing panel on Amazon UK product listings — fees, offers, eligibility and profit.",
-  "icons": { "16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png" },
-  "action": { "default_title": "Show / hide FTC panel", "default_icon": { "16": "icon16.png", "32": "icon32.png" } },
-  "permissions": ["storage", "contextMenus"],
-  "host_permissions": ["https://www.amazon.co.uk/*"],
-  "background": { "service_worker": "background.js" },
+  "version": "2.6.0",
+  "description": "FTC sourcing panel on Amazon UK product listings \u2014 fees, offers, eligibility and profit.",
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "action": {
+    "default_title": "Show / hide FTC panel",
+    "default_icon": {
+      "16": "icon16.png",
+      "32": "icon32.png"
+    }
+  },
+  "permissions": [
+    "storage",
+    "contextMenus",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://www.amazon.co.uk/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
-    { "matches": ["https://www.amazon.co.uk/*"], "js": ["config.js", "content.js"], "run_at": "document_end" }
+    {
+      "matches": [
+        "https://www.amazon.co.uk/*"
+      ],
+      "js": [
+        "config.js",
+        "content.js"
+      ],
+      "run_at": "document_end"
+    }
   ],
   "options_page": "options.html"
 }

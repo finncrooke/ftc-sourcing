@@ -48,6 +48,7 @@ const ICON = {
 const DEFAULTS = {
   key: '', minRoi: 20, minProfit: 3, vatOnFees: true, autoDecimal: true, dst: 2, prep: 0, inbound: 0, fbmShip: 3.5,
   storageOff: 0.78, storagePeak: 1.2, ipBrands: '', costVat: 'inc', defaultMode: 'FBA', v: 2,
+  panelSide: 'left', panelWidth: 400,
 };
 const SAVED = LS.get('ftc_settings', {});
 let S = { ...DEFAULTS, ...SAVED };
@@ -736,11 +737,19 @@ function viewSettings() {
       ${f('storageOff', 'Storage £/cu ft — Jan–Sep', 'Check your Seller Central rate card')}
       ${f('storagePeak', 'Storage £/cu ft — Oct–Dec', '')}
     </div>`) +
+    panel('s-panel', ICON.box, 'Chrome panel', `<div class="form">
+      <div class="f"><label for="s-panelSide">Panel side<small>Which side of Amazon listings the panel sits on</small></label>
+        <select class="sel" id="s-panelSide" style="width:44%"><option value="left">Left</option><option value="right">Right</option></select></div>
+      ${f('panelWidth', 'Panel width (px)', '300–700', 'number', '10')}
+    </div>`) +
     panel('s-ip', ICON.bell, 'IP brand list', `<div class="form"><div class="f stack">
       <label for="s-ipBrands">Brands to flag red in Alerts<small>One per line or comma-separated. Add brands you've seen IP complaints for.</small></label>
       <textarea id="s-ipBrands">${esc(S.ipBrands)}</textarea></div></div>`);
   bindPanels();
   $('#s-costVat').value = S.costVat;
+  $('#s-panelSide').value = S.panelSide;
+  $('#s-panelSide').addEventListener('change', (e) => { S.panelSide = e.target.value; saveSettings(); sendLayout(); toast('Saved'); });
+  $('#s-panelWidth').addEventListener('change', () => setTimeout(sendLayout, 0));
   $('#s-defaultMode').value = S.defaultMode;
   $$('#view [data-key]').forEach((el) => el.addEventListener('change', () => {
     S[el.dataset.key] = el.type === 'number' ? parseFloat(el.value) || 0 : el.value.trim(); saveSettings(); toast('Saved');
@@ -871,5 +880,8 @@ window.addEventListener('message', (e) => {
 const startQ = params.get('q');
 if (startQ) location.hash = /^B0[A-Z0-9]{8}$/i.test(startQ) ? '#/p/' + startQ.toUpperCase() : '#/q/' + encodeURIComponent(startQ);
 else route();
-if (EMBED && window.parent !== window) window.parent.postMessage({ type: 'ftc-ready' }, '*');
+function sendLayout() {
+  if (EMBED && window.parent !== window) window.parent.postMessage({ type: 'ftc-layout', side: S.panelSide, width: S.panelWidth }, '*');
+}
+if (EMBED && window.parent !== window) { window.parent.postMessage({ type: 'ftc-ready' }, '*'); sendLayout(); }
 })();
