@@ -370,6 +370,9 @@ function showProduct(p) {
   currentView = 'product';
   P = p;
   if (PAGE[p.asin]?.bought) p.bought = PAGE[p.asin].bought;
+  if (PAGE[p.asin]?.stock) p.stock = PAGE[p.asin].stock;
+  // fresh lookups drop old stock; the extension (or server fallback) refills it
+  setTimeout(() => loadAod(p), EMBED ? 2500 : 0);
   feeCache = new Map((p.fees || []).map((f) => [Number(f.price).toFixed(2), f]));
   const mem = costMem()[p.asin] || {};
   const o = p.offers || { offers: [] };
@@ -444,7 +447,7 @@ function renderProduct() {
       <span>Prime (${o.offers.filter((x) => x.prime).length})</span>
     </div>
     <table class="otable">
-      <thead><tr><th></th><th>Seller</th><th>Price</th><th>Profit</th><th>ROI</th></tr></thead>
+      <thead><tr><th></th><th>Seller</th><th title="Max units you can order from this seller (Amazon caps at 30)">Stock</th><th>Price</th><th>Profit</th><th>ROI</th></tr></thead>
       <tbody id="offers-body"></tbody>
     </table>
     <div class="offers-foot">
@@ -562,6 +565,23 @@ function moneyField(el, onVal) {
     onVal(v);
   });
 }
+function stockFor(o) {
+  const list = (P?.stock || []).filter((x) => x.id === o.sellerId && x.max != null);
+  if (!list.length) return null;
+  const best = list.reduce((a, b) => (Math.abs((b.price ?? 0) - o.price) < Math.abs((a.price ?? 0) - o.price) ? b : a));
+  return best.max;
+}
+let aodTimer = null;
+async function loadAod(p) {
+  if (p.demo || p.stock || p._aodTried) return;
+  p._aodTried = true;
+  try {
+    const j = await api('/api/aod?asin=' + p.asin);
+    if (j.sellers) { Object.assign(SELLERS, j.sellers); LS.set('ftc_sellers', SELLERS); }
+    if (j.stock && j.stock.length && !p.stock) { p.stock = j.stock; saveHistory(p); }
+    if (P === p && currentView === 'product') update();
+  } catch {}
+}
 function rememberCost() {
   const m = costMem(); m[P.asin] = { cost: I.cost, costVat: I.costVat }; LS.set('ftc_costs', m);
 }
@@ -618,10 +638,11 @@ function update() {
     const c = !ok ? '' : rr.profit >= S.minProfit && rr.roi >= S.minRoi ? 'pos' : rr.profit < 0 ? 'neg' : '';
     return `<tr data-price="${x.price}" class="${x.buyBox ? 'bb' : ''}"><td>${i + 1}</td>
       <td><a class="badge ${x.type}" data-tip="${esc(SELLERS[x.sellerId] || 'Seller ' + x.sellerId)}" href="https://www.amazon.co.uk/sp?seller=${x.sellerId}" target="_blank" rel="noopener">${x.type}</a>${x.buyBox ? '<span class="bbstar" title="Buy Box">★</span>' : ''}</td>
+      <td class="stock">${(() => { const n = stockFor(x); return n == null ? '—' : n >= 30 ? '30+' : n; })()}</td>
       <td>${money(x.price).replace('£ ', '£')}</td>
       <td class="${c}">${ok ? money(rr.profit).replace('£ ', '£') : '—'}</td>
       <td class="${c}">${ok ? Math.round(rr.roi) + '%' : '—'}</td></tr>`;
-  }).join('') : `<tr><td colspan="5" class="empty">${p.errors?.offers ? 'Offers unavailable' : 'No live offers'}</td></tr>`;
+  }).join('') : `<tr><td colspan="6" class="empty">${p.errors?.offers ? 'Offers unavailable' : 'No live offers'}</td></tr>`;
 
   // ranks & estimates
   const comp = o.offers.filter((x) => (x.type !== 'FBM') && o.buyBoxPrice && x.price <= o.buyBoxPrice * 1.05).length;
@@ -829,8 +850,12 @@ window.addEventListener('message', (e) => {
   const d = e.data || {};
   if (d.type === 'ftc-page' && d.asin) {
     if (d.sellers) { Object.assign(SELLERS, d.sellers); LS.set('ftc_sellers', SELLERS); }
-    PAGE[d.asin] = { bought: d.bought || null };
-    if (P && P.asin === d.asin && currentView === 'product') { if (d.bought) { P.bought = d.bought; saveHistory(P); } update(); }
+    PAGE[d.asin] = { bought: d.bought || PAGE[d.asin]?.bought || null, stock: d.stock || PAGE[d.asin]?.stock || null };
+    if (P && P.asin === d.asin && currentView === 'product') {
+      if (d.bought) P.bought = d.bought;
+      if (d.stock && d.stock.length) P.stock = d.stock;
+      saveHistory(P); update();
+    }
     return;
   }
   if (d.type === 'ftc-lookup' && d.q) {

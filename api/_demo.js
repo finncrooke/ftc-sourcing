@@ -37,6 +37,7 @@ export function demoProduct() {
     restrictions: { status: 'eligible', reasons: [] },
     inbound: { eligible: true, reasons: [] },
     errors: {},
+    stock: [2, 2, 7, 18, 24, 14, 4, 5, 5].map((max, i) => ({ id: i === 0 ? 'A3P5ROKL5A1OLE' : 'DEMO' + i, price: prices[i], max })),
     checkedAt: Date.now(),
     demo: true,
   };
