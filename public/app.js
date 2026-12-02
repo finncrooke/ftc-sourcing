@@ -513,6 +513,7 @@ function renderProduct() {
       <span class="badge FBA">FBA: ${o.counts?.FBA ?? 0}</span>
       ${o.counts?.FBM ? `<span class="badge FBM">FBM: ${o.counts.FBM}</span>` : ''}
       <span style="flex:1"></span>
+      <button class="btn" id="stock-keepa" title="Uses several Keepa tokens">Load stock</button>
       <button class="btn" id="offers-more">Load more</button>
     </div>`;
 
@@ -593,6 +594,7 @@ function bindProduct() {
   $('#c-qty').addEventListener('input', (e) => { I.qty = Math.max(1, parseInt(e.target.value) || 1); update(); });
   $('#prime-only').addEventListener('change', (e) => { offersPrimeOnly = e.target.checked; update(); });
   $('#offers-more').addEventListener('click', () => { offersShowAll = true; update(); });
+  $('#stock-keepa').addEventListener('click', () => loadKeepaStock(P));
   $('#btn-copy2').addEventListener('click', copyRow);
   $('#offers-body').addEventListener('click', (e) => {
     if (e.target.closest('a')) return;
@@ -640,10 +642,32 @@ async function loadAod(p) {
   try {
     const j = await api('/api/aod?asin=' + p.asin);
     if (j.sellers) { Object.assign(SELLERS, j.sellers); LS.set('ftc_sellers', SELLERS); }
-    if (j.stock && j.stock.length) { p.stock = j.stock; p.stockAt = Date.now(); saveHistory(p); }
+    if (j.stock && j.stock.length) { p.stock = j.stock; p.stockAt = Date.now(); p.stockSrc = 'aod'; saveHistory(p); }
     if (P === p && currentView === 'product') update();
   } catch {}
   p._aodBusy = false;
+}
+async function loadKeepaStock(p) {
+  if (!p || p.demo || p._kStockBusy) return;
+  p._kStockBusy = true; update();
+  try {
+    const j = await api('/api/keepa?stock=1&asin=' + p.asin);
+    if (j.configured === false) toast('Add KEEPA_API_KEY in Vercel first');
+    else if (j.error === 'tokens') toast('Out of Keepa tokens' + (j.refillIn ? ` — next in ${Math.ceil(j.refillIn / 1000)}s` : ''));
+    else if (j.error) toast('Keepa: ' + j.error);
+    else if (j.stock) {
+      if (!j.stock.some((x) => x.max != null)) toast('Keepa has no stock data for this one');
+      else {
+        // keep any drawer stock Keepa didn't cover; Keepa fills the rest
+        p.stock = j.stock; p.stockAt = j.at; p.stockSrc = 'keepa';
+        if (j.monthlySold) p.keepa = { monthlySold: j.monthlySold, at: j.at };
+        saveHistory(p);
+        if (j.tokensLeft != null && !j.cached) toast(`Stock from Keepa · ${j.tokensLeft} tokens left`);
+      }
+    }
+  } catch (e) { toast('Keepa stock failed'); }
+  p._kStockBusy = false;
+  if (P === p && currentView === 'product') update();
 }
 async function loadKeepa(p) {
   if (p.demo || p._keepaBusy || SYNC.keepa === false) return;
@@ -713,6 +737,13 @@ function update() {
   const allRows = o.offers.filter((x) => !offersPrimeOnly || x.prime);
   const rows = offersShowAll ? allRows : allRows.slice(0, OFFERS_PAGE);
   const moreBtn = $('#offers-more');
+  const ksBtn = $('#stock-keepa');
+  if (ksBtn) {
+    const have = (P.stock || []).some((x) => x.max != null);
+    ksBtn.hidden = P.demo || (have && P.stockSrc !== 'keepa');
+    ksBtn.disabled = !!P._kStockBusy;
+    ksBtn.textContent = P._kStockBusy ? 'Loading stock…' : P.stockSrc === 'keepa' ? 'Keepa stock ' + ago(P.stockAt) : 'Load stock';
+  }
   if (moreBtn) { moreBtn.disabled = rows.length >= allRows.length; moreBtn.textContent = moreBtn.disabled ? 'All loaded' : `Load more (${allRows.length - rows.length})`; }
   // Buy Box: SP-API flag, else the offer Amazon pins at the top of its offers drawer
   const anyBB = o.offers.some((x) => x.buyBox);
@@ -730,7 +761,7 @@ function update() {
       : `<a class="badge ${x.type}" data-tip="${esc(name)}" href="https://www.amazon.co.uk/sp?seller=${x.sellerId}" target="_blank" rel="noopener">${x.type}</a>`;
     return `<tr data-price="${x.price}" class="${bb ? 'bb' : ''}${mine ? ' mine' : ''}"><td>${i + 1}</td>
       <td>${badge}${bb ? '<span class="bbstar" title="Buy Box">★</span>' : ''}</td>
-      <td class="stock">${(() => { const n = stockFor(x); return n == null ? '—' : n >= 30 ? '30+' : n; })()}</td>
+      <td class="stock">${(() => { const n = stockFor(x); return n == null ? '—' : P.stockSrc === 'keepa' && n >= 10 ? '10+' : n >= 30 ? '30+' : n; })()}</td>
       <td>${money(x.price).replace('£ ', '£')}</td>
       <td class="${c}">${ok ? money(rr.profit).replace('£ ', '£') : '—'}</td>
       <td class="${c}">${ok ? Math.round(rr.roi) + '%' : '—'}</td></tr>`;
